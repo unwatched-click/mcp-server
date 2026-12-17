@@ -3,6 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { VideoInfo } from '../../src/api/types.js';
+import { createServer } from '../../src/server.js';
 import { registerAllTools } from '../../src/tools/index.js';
 import { createFakeApi } from './fake-api.js';
 
@@ -52,6 +53,53 @@ describe('registerAllTools', () => {
 		await server.close();
 	});
 
+	it('gives every tool a title annotation that matches its title', async () => {
+		const { server, client } = await startServer();
+
+		const { tools } = await client.listTools();
+
+		for (const tool of tools) {
+			expect(tool.title, tool.name).toBeTruthy();
+			expect(tool.annotations?.title, tool.name).toBe(tool.title);
+			expect(typeof tool.annotations?.readOnlyHint, tool.name).toBe('boolean');
+			expect(typeof tool.annotations?.destructiveHint, tool.name).toBe('boolean');
+		}
+		await client.close();
+		await server.close();
+	});
+
+	it('keeps descriptions free of directions about other tools or the model', async () => {
+		const { server, client } = await startServer();
+
+		const { tools } = await client.listTools();
+		const names = tools.map(tool => tool.name);
+
+		for (const tool of tools) {
+			const texts = [
+				tool.description ?? '',
+				...Object.values((tool.inputSchema as JsonSchemaShape).properties ?? {}).map(p => p.description ?? ''),
+			];
+			for (const text of texts) {
+				for (const other of names) expect(text, tool.name).not.toContain(other);
+				expect(text, tool.name).not.toMatch(/\b(ask the user|call this|try .* first|before calling)\b/i);
+			}
+		}
+		await client.close();
+		await server.close();
+	});
+
+	it('sends no server instructions', async () => {
+		const server = createServer(createFakeApi());
+		const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+		await server.connect(serverTransport);
+		const client = new Client({ name: 'registry-test-client', version: '0.0.0' });
+		await client.connect(clientTransport);
+
+		expect(client.getInstructions()).toBeUndefined();
+		await client.close();
+		await server.close();
+	});
+
 	it('reports input schemas for the tools', async () => {
 		const { server, client } = await startServer();
 
@@ -68,9 +116,9 @@ describe('registerAllTools', () => {
 		expect(frameSchema.properties?.timestamps?.maxItems).toBe(5);
 
 		const transcribeTool = byName.get('transcribe_video')!;
-		expect(transcribeTool.description).toContain('Try get_video_subtitles first');
+		expect(transcribeTool.description).toContain('no subtitles');
 		expect(transcribeTool.description).toContain('20 credits per hour');
-		expect(transcribeTool.description).toContain('Ask the user for consent');
+		expect(transcribeTool.description).toContain('not refunded');
 		expect(transcribeTool.description).toContain('kind: "visual"');
 		const transcribeSchema = transcribeTool.inputSchema as JsonSchemaShape;
 		expect(Object.keys(transcribeSchema.properties ?? {})).toEqual(['url', 'videoId', 'lang']);
@@ -89,7 +137,7 @@ describe('registerAllTools', () => {
 		expect(summarizeSchema.required).toEqual(['lang']);
 		expect(summarizeSchema.properties?.aiTranscript).toMatchObject({
 			type: 'boolean',
-			description: expect.stringContaining('Ask the user to approve the extra cost'),
+			description: expect.stringContaining('non-refundable credits'),
 		});
 
 		const balanceSchema = byName.get('get_credit_balance')!.inputSchema as JsonSchemaShape;
@@ -108,6 +156,7 @@ describe('registerAllTools', () => {
 				const spendsCredits = ['get_video_subtitles', 'get_video_frame', 'summarize_video', 'translate_transcript', 'transcribe_video'].includes(tool.name);
 				expect(tool.title).toMatch(/\S/);
 				expect(tool.annotations).toEqual({
+					title: tool.title,
 					readOnlyHint: !spendsCredits,
 					destructiveHint: spendsCredits,
 					openWorldHint: !['search_articles', 'get_credit_balance'].includes(tool.name),

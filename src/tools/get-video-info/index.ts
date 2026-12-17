@@ -10,7 +10,7 @@ export function registerGetVideoInfoTool(server: McpServer, api: UnwatchedApi, _
 		title: 'Get video metadata',
 		description: 'Title, duration, thumbnail URL and publish date for a YouTube video. Free.',
 		inputSchema: getVideoInfoInputSchema,
-		annotations: READ_EXTERNAL,
+		annotations: { ...READ_EXTERNAL, title: 'Get video metadata' },
 		_meta,
 	}, (input) => getVideoInfoHandler(input, api));
 }

@@ -12,7 +12,7 @@ export function registerListSubtitleTracksTool(server: McpServer, api: Unwatched
 			'List the subtitle languages available for a YouTube video, including whether each '
 			+ 'track is auto-generated and its extraction quality. Free.',
 		inputSchema: listSubtitleTracksInputSchema,
-		annotations: READ_EXTERNAL,
+		annotations: { ...READ_EXTERNAL, title: 'List subtitle tracks' },
 		_meta,
 	}, (input) => listSubtitleTracksHandler(input, api));
 }

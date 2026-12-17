@@ -13,11 +13,11 @@ export function registerGetVideoFrameTool(server: McpServer, api: UnwatchedApi, 
 		description:
 			'Extract still frames from a YouTube video at given timestamps (seconds) and return them '
 			+ 'as images with stable URLs. Use it to read on-screen text, slides or charts. '
-			+ 'Use get_video_subtitles to find relevant timestamps. '
+			+ 'Timestamps can come from the start times of subtitle or transcript lines. '
 			+ `Costs ${CREDIT_PRICES.screenshotPerFrame} credit per newly extracted frame. Cached frames are free. `
 			+ `Batch up to ${MAX_FRAMES_PER_REQUEST} timestamps per call.`,
 		inputSchema: getVideoFrameInputSchema,
-		annotations: SPENDS_CREDITS,
+		annotations: { ...SPENDS_CREDITS, title: 'Get a screenshot at a timestamp' },
 		_meta,
 	}, (input) => getVideoFrameHandler(input, api));
 }

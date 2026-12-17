@@ -14,7 +14,7 @@ export function registerGetVideoSubtitlesTool(server: McpServer, api: UnwatchedA
 			+ `Costs ${CREDIT_PRICES.subtitleFetch} credit on the first fetch for each video and language. `
 			+ 'Cached fetches are free.',
 		inputSchema: getVideoSubtitlesInputSchema,
-		annotations: SPENDS_CREDITS,
+		annotations: { ...SPENDS_CREDITS, title: 'Get YouTube subtitles' },
 		_meta,
 	}, (input) => getVideoSubtitlesHandler(input, api));
 }

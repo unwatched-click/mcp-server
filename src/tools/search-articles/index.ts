@@ -10,10 +10,9 @@ export function registerSearchArticlesTool(server: McpServer, api: UnwatchedApi,
 		title: 'Search generated articles',
 		description:
 			'Search existing Unwatched articles by video title, category and language. Free. '
-			+ 'Use this before calling summarize_video to check whether a '
-			+ 'video has already been processed.',
+			+ 'Results show whether an article already exists for a video.',
 		inputSchema: searchArticlesInputSchema,
-		annotations: READ_OWN,
+		annotations: { ...READ_OWN, title: 'Search generated articles' },
 		_meta,
 	}, (input) => searchArticlesHandler(input, api));
 }

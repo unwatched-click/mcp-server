@@ -243,6 +243,21 @@ describe('GET /health', () => {
 	});
 });
 
+describe('icons', () => {
+	it('serves the favicon and the PNG icon without a key', async () => {
+		const ico = await fetch(`${baseUrl}/favicon.ico`);
+		expect(ico.status).toBe(200);
+		expect(ico.headers.get('content-type')).toBe('image/x-icon');
+		expect((await ico.arrayBuffer()).byteLength).toBeGreaterThan(0);
+
+		const png = await fetch(`${baseUrl}/icon.png`);
+		expect(png.status).toBe(200);
+		expect(png.headers.get('content-type')).toBe('image/png');
+		const bytes = new Uint8Array(await png.arrayBuffer());
+		expect([...bytes.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+	});
+});
+
 describe('directory claim proofs', () => {
 	it('returns 404 when tokens are unset', async () => {
 		const glama = await fetch(`${baseUrl}/.well-known/glama.json`);
@@ -318,14 +333,14 @@ describe('JSON-RPC over POST /mcp', () => {
 			protocolVersion: string;
 			capabilities: Record<string, unknown>;
 			serverInfo: { name: string; version: string };
-			instructions: string;
+			instructions?: string;
 		};
 		expect(payload.id).toBe(1);
 		expect(payload.jsonrpc).toBe('2.0');
 		expect(result.protocolVersion).toBe('2025-06-18');
 		expect(result.capabilities).toBeTypeOf('object');
 		expect(result.serverInfo).toEqual({ name: 'unwatched', version });
-		expect(result.instructions).toContain('get_video_subtitles');
+		expect(result.instructions).toBeUndefined();
 	});
 
 	it('lists OAuth security schemes on every hosted tool', async () => {

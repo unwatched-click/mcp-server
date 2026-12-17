@@ -12,7 +12,7 @@ export function registerGetCreditBalanceTool(server: McpServer, api: UnwatchedAp
 			'Show the remaining credits on the connected Unwatched account: free monthly balance, '
 			+ 'purchased balance, access tier and the next reset date. Free.',
 		inputSchema: getCreditBalanceInputSchema,
-		annotations: READ_OWN,
+		annotations: { ...READ_OWN, title: 'Get credit balance' },
 		_meta,
 	}, (input) => getCreditBalanceHandler(input, api));
 }

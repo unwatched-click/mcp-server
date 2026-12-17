@@ -18,9 +18,9 @@ export function registerSummarizeVideoTool(
 			'Generate a structured article from a YouTube video: title, intro, sections, key points '
 			+ `and conclusion, in the requested language. Costs ${CREDIT_PRICES.summaryPerHour} credits per hour of video `
 			+ 'with a 1-credit minimum. Cached articles are free. Generation may take several minutes '
-			+ 'and reports progress. Use get_video_subtitles when you only need the transcript.',
+			+ 'and reports progress.',
 		inputSchema: summarizeVideoInputSchema,
-		annotations: SPENDS_CREDITS,
+		annotations: { ...SPENDS_CREDITS, title: 'Summarize a YouTube video' },
 		_meta,
 	}, (input, extra) => summarizeVideoHandler(input, api, { ...extra, pollShutdownSignal }));
 }

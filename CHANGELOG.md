@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- The hosted server serves `/favicon.ico` and `/icon.png`, so directories show the Unwatched icon.
+
+### Changed
+
+- Every tool now carries its title in `annotations.title` as well as the top-level `title`.
+- Tool and parameter descriptions state what a tool does, returns and costs, without directions about other tools or the model. The server no longer sends `instructions`. Error guidance in tool responses is unchanged.
+
 ## [0.3.1] - 2026-11-27
 
 ### Fixed

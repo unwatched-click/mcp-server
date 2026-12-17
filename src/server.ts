@@ -5,16 +5,9 @@ import { registerAllTools } from './tools/index.js';
 import { version } from './utils/version.js';
 
 export function createServer(api: UnwatchedApi, pollShutdownSignal?: AbortSignal, toolMeta?: Tool['_meta']): McpServer {
-	const server = new McpServer(
-		{ name: 'unwatched', version },
-		{
-			instructions:
-				'Tools for reading YouTube videos: subtitles with timestamps, available subtitle '
-				+ 'tracks, video metadata, transcript translation, article generation, and search over '
-				+ 'already-generated articles. Prefer get_video_subtitles when raw text is enough — it '
-				+ 'is faster and cheaper than summarize_video.',
-		},
-	);
+	// No server `instructions`: directory policies forbid steering the model
+	// outside tool descriptions.
+	const server = new McpServer({ name: 'unwatched', version });
 	registerAllTools(server, api, pollShutdownSignal, toolMeta);
 	return server;
 }

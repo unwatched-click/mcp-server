@@ -7,6 +7,7 @@ import { ApiError } from '../api/errors.js';
 import { ApiClient } from '../http/client.js';
 import { createServer } from '../server.js';
 import { version } from '../utils/version.js';
+import { FAVICON_ICO, ICON_PNG } from './icons.js';
 
 const KEYS_URL = 'https://unwatched.click/en/developer/keys';
 const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource';
@@ -204,6 +205,15 @@ export function createHttpApp(options?: {
 
 	app.get('/health', (_req: Request, res: Response) => {
 		res.json({ status: 'ok', version });
+	});
+
+	// Directories take the connector icon from the server's own origin.
+	app.get('/favicon.ico', (_req: Request, res: Response) => {
+		res.set('Cache-Control', 'public, max-age=86400').type('image/x-icon').end(FAVICON_ICO);
+	});
+
+	app.get('/icon.png', (_req: Request, res: Response) => {
+		res.set('Cache-Control', 'public, max-age=86400').type('image/png').end(ICON_PNG);
 	});
 
 	app.get([RESOURCE_METADATA_PATH, `${RESOURCE_METADATA_PATH}/mcp`], (_req: Request, res: Response) => {

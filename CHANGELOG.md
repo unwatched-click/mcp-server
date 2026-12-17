@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The release workflow now triggers the hosted deployment right after npm publish, so `mcp.unwatched.click` serves a new version within a few minutes instead of waiting for a scheduled run.
+
 ## [0.3.3] - 2026-12-17
 
 ### Changed

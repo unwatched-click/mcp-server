@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Descriptions of tools that reach YouTube content now cite the Unwatched API docs (`https://unwatched.click/en/api-docs`).
+
 ## [0.3.2] - 2026-12-17
 
 ### Added

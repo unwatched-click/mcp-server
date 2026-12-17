@@ -88,6 +88,18 @@ describe('registerAllTools', () => {
 		await server.close();
 	});
 
+	it('cites the Unwatched API docs in every open-world tool description', async () => {
+		const { server, client } = await startServer();
+
+		const { tools } = await client.listTools();
+
+		for (const tool of tools.filter(t => t.annotations?.openWorldHint)) {
+			expect(tool.description, tool.name).toContain('https://unwatched.click/en/api-docs');
+		}
+		await client.close();
+		await server.close();
+	});
+
 	it('sends no server instructions', async () => {
 		const server = createServer(createFakeApi());
 		const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

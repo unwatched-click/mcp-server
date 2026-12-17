@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { UnwatchedApi } from '../../api/contract.js';
 import { CREDIT_PRICES } from '../pricing.js';
-import { SPENDS_CREDITS } from '../shared/annotations.js';
+import { API_DOCS_NOTE, SPENDS_CREDITS } from '../shared/annotations.js';
 import { translateTranscriptHandler } from './handler.js';
 import { translateTranscriptInputSchema } from './schema.js';
 
@@ -19,7 +19,8 @@ export function registerTranslateTranscriptTool(
 			+ 'Works on transcripts already fetched as subtitles for sourceLang; '
 			+ 'a transcript that was never fetched returns an error. '
 			+ `Costs ${CREDIT_PRICES.translatePerHour} credits per hour of video with a 1-credit minimum. `
-			+ 'Cached translations are free. Translation may take several minutes and reports progress.',
+			+ 'Cached translations are free. Translation may take several minutes and reports progress.'
+			+ ` ${API_DOCS_NOTE}`,
 		inputSchema: translateTranscriptInputSchema,
 		annotations: { ...SPENDS_CREDITS, title: 'Translate a transcript' },
 		_meta,

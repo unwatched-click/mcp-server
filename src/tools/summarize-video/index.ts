@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { UnwatchedApi } from '../../api/contract.js';
 import { CREDIT_PRICES } from '../pricing.js';
-import { SPENDS_CREDITS } from '../shared/annotations.js';
+import { API_DOCS_NOTE, SPENDS_CREDITS } from '../shared/annotations.js';
 import { summarizeVideoHandler } from './handler.js';
 import { summarizeVideoInputSchema } from './schema.js';
 
@@ -18,7 +18,8 @@ export function registerSummarizeVideoTool(
 			'Generate a structured article from a YouTube video: title, intro, sections, key points '
 			+ `and conclusion, in the requested language. Costs ${CREDIT_PRICES.summaryPerHour} credits per hour of video `
 			+ 'with a 1-credit minimum. Cached articles are free. Generation may take several minutes '
-			+ 'and reports progress.',
+			+ 'and reports progress.'
+			+ ` ${API_DOCS_NOTE}`,
 		inputSchema: summarizeVideoInputSchema,
 		annotations: { ...SPENDS_CREDITS, title: 'Summarize a YouTube video' },
 		_meta,

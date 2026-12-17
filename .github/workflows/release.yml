@@ -81,6 +81,40 @@ jobs:
           echo "::error::$PACKAGE@$VERSION did not appear on npm within 5 minutes."
           exit 1
 
+      # GitHub drops most scheduled runs, so dispatch the hosted deploy in the
+      # private repo right after npm publish. The secret is a fine-grained PAT
+      # with Actions write access to oleksandr-kupenko/youtube-sum-server only.
+      # The token is scoped to this step only, so npm ci/test never see it.
+      # A missing secret (forks) skips the dispatch; a failure only warns because
+      # the private repo's schedule is the fallback. Must run after npm because
+      # deploy-mcp.yml ignores versions that are not on npm yet.
+      - name: Trigger hosted deploy
+        continue-on-error: true
+        env:
+          DEPLOY_DISPATCH_TOKEN: ${{ secrets.DEPLOY_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$DEPLOY_DISPATCH_TOKEN" ]; then
+            echo "DEPLOY_DISPATCH_TOKEN is not set, skipping the hosted deploy dispatch."
+            exit 0
+          fi
+          response="$RUNNER_TEMP/dispatch-response.json"
+          status=$(curl -sS -o "$response" -w '%{http_code}' \
+            -X POST \
+            -H "Authorization: Bearer $DEPLOY_DISPATCH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/oleksandr-kupenko/youtube-sum-server/actions/workflows/deploy-mcp.yml/dispatches \
+            -d '{"ref":"master"}') || status=000
+          if [ "$status" = "204" ] || [ "$status" = "200" ]; then
+            echo "Dispatched deploy-mcp.yml for $VERSION"
+          else
+            echo "::warning::Hosted deploy dispatch failed (HTTP $status); the scheduled deploy will pick up $VERSION later."
+            if [ -f "$response" ]; then
+              cat "$response"
+            fi
+          fi
+          exit 0
+
       # Pinned so a new upstream release cannot change what runs with id-token: write.
       - name: Install mcp-publisher
         env:

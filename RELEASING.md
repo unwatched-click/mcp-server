@@ -44,7 +44,19 @@ Pushing a `v*` tag triggers [`.github/workflows/release.yml`](.github/workflows/
 - Hosted deployment health:
   `https://mcp.unwatched.click/health`
 
-Note: the hosted deployment picks up the newest `v*` tag automatically within ~15 minutes (operated from a separate private repository; no action needed here).
+The release workflow dispatches the hosted deploy right after npm publish, so `https://mcp.unwatched.click/health` should report the new version within ~2–3 minutes. A scheduled run in the private repository is the fallback.
+
+## Hosted deploy token (DEPLOY_DISPATCH_TOKEN)
+
+- **What it is**: a fine-grained PAT owned by `oleksandr-kupenko`, repository access limited to `youtube-sum-server` only, with permission **Actions: Read and write** (Metadata: read is automatic).
+- **Where it lives**: repository secret `DEPLOY_DISPATCH_TOKEN` of `unwatched-click/mcp-server`.
+- **Expiry**: 1 year. Set a calendar reminder to rotate it.
+- **When it expires or is missing**: the "Trigger hosted deploy" step warns or skips, the release still succeeds, and the hosted update falls back to the slow schedule.
+- **How to rotate**: create a new PAT with the same settings, then run
+  ```bash
+  gh secret set DEPLOY_DISPATCH_TOKEN --repo unwatched-click/mcp-server
+  ```
+  and paste it at the prompt, then delete the old PAT.
 
 ## Troubleshooting
 
@@ -52,3 +64,4 @@ Note: the hosted deployment picks up the newest `v*` tag automatically within ~1
 - **Tag already exists**: Only delete a local and remote tag (`git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`) if the workflow failed *before* publishing to npm.
 - **npm publish succeeded, but MCP Registry publish failed**: Re-run the failed job in GitHub Actions. The npm publish step checks `npm view` first and skips already-published versions, then continues to the MCP Registry steps.
 - **Never reuse a published version number**: npm versions are immutable once published. Always bump to a new version.
+- **Hosted still on the old version after release**: check the "Trigger hosted deploy" step warning (401/403 = token expired or wrong scope, 404 = wrong repo/workflow name or no access), then rotate the token. Meanwhile, a manual run of the deploy workflow in the private repo deploys in ~40 s.

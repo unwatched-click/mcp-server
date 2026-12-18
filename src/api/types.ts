@@ -1,4 +1,4 @@
-import type { components } from './generated/openapi.js';
+import type { components, operations } from './generated/openapi.js';
 
 type Schemas = components['schemas'];
 
@@ -68,3 +68,17 @@ export type ApiJobStatus = ApiJob['status'];
 export type ApiJobProgress = Schemas['JobProgress'];
 
 export type ApiJobStage = ApiJobProgress['stage'];
+
+export type Comment = Schemas['Comment'];
+
+export type CommentsQuery = NonNullable<operations['getVideoComments']['parameters']['query']>;
+
+export type CommentsResult = Schemas['CommentsResponse'];
+
+export type CommentAnalysis = Schemas['CommentAnalysis'];
+
+export type CommentInsightsResult = Schemas['CommentInsightsResponse'];
+
+export type CommentInsightsStarted = Schemas['CommentInsightsStartedResponse'];
+
+export type CommentInsightsRequest = Schemas['CommentInsightsRequest'];

@@ -17,6 +17,8 @@ export class ApiError extends Error {
 		readonly authChallenge?: string,
 		/** Structured details from the backend error envelope. */
 		readonly details?: ApiErrorDetails,
+		/** When a COOLDOWN ends, from the backend error envelope. */
+		readonly nextRefreshAt?: string,
 	) {
 		super(message);
 		this.name = 'ApiError';

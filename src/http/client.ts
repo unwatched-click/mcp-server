@@ -5,6 +5,11 @@ import type {
 	ApiErrorBody,
 	ApiErrorDetails,
 	ArticleSearchResult,
+	CommentInsightsRequest,
+	CommentInsightsResult,
+	CommentInsightsStarted,
+	CommentsQuery,
+	CommentsResult,
 	CreditSnapshot,
 	FramesResult,
 	SubtitlesResult,
@@ -138,6 +143,36 @@ export class ApiClient implements UnwatchedApi {
 		});
 	}
 
+	async getVideoComments(videoId: string, input: CommentsQuery, opts?: ApiRequestOptions): Promise<CommentsResult> {
+		const params = new URLSearchParams();
+		for (const [key, value] of Object.entries(input)) {
+			if (value !== undefined && value !== null) params.set(key, String(value));
+		}
+		const query = params.toString();
+		const path = `/api/v1/videos/${encodeURIComponent(videoId)}/comments${query ? `?${query}` : ''}`;
+		return this.request(path, { method: 'GET', signal: opts?.signal });
+	}
+
+	async getCommentInsights(videoId: string, lang?: string, opts?: ApiRequestOptions): Promise<CommentInsightsResult> {
+		const params = new URLSearchParams();
+		if (lang !== undefined) params.set('lang', lang);
+		const query = params.toString();
+		const path = `/api/v1/videos/${encodeURIComponent(videoId)}/comment-insights${query ? `?${query}` : ''}`;
+		return this.request(path, { method: 'GET', signal: opts?.signal });
+	}
+
+	async startCommentInsights(
+		videoId: string,
+		input: CommentInsightsRequest,
+		opts?: ApiRequestOptions,
+	): Promise<CommentInsightsStarted> {
+		return this.request(`/api/v1/videos/${encodeURIComponent(videoId)}/comment-insights`, {
+			method: 'POST',
+			body: input,
+			signal: opts?.signal,
+		});
+	}
+
 	async getCredits(opts?: ApiRequestOptions): Promise<CreditSnapshot> {
 		return this.request('/api/v1/credits', { method: 'GET', signal: opts?.signal });
 	}
@@ -250,6 +285,7 @@ export class ApiClient implements UnwatchedApi {
 		let message = `Unwatched API returned HTTP ${response.status}`;
 		let bodyRetryAfter: number | undefined;
 		let details: ApiErrorDetails;
+		let nextRefreshAt: string | undefined;
 		try {
 			const body = await response.json() as { error?: Partial<ApiErrorBody['error']> };
 			if (typeof body?.error?.code === 'string' && typeof body?.error?.message === 'string') {
@@ -264,6 +300,9 @@ export class ApiClient implements UnwatchedApi {
 			) {
 				bodyRetryAfter = Math.ceil(body.error.retryAfterSeconds);
 			}
+			if (typeof body?.error?.nextRefreshAt === 'string') {
+				nextRefreshAt = body.error.nextRefreshAt;
+			}
 		} catch {
 			// Not the JSON error envelope; keep the fallback code and message.
 		}
@@ -272,6 +311,7 @@ export class ApiClient implements UnwatchedApi {
 			code, message, response.status, headerRetryAfter ?? bodyRetryAfter,
 			invalidToken ? oauth.invalidTokenChallenge : undefined,
 			details,
+			nextRefreshAt,
 		);
 	}
 }

@@ -33,7 +33,7 @@ const VIDEO_INFO_JSON = `{
 }`;
 
 describe('registerAllTools', () => {
-	it('exposes exactly the nine Unwatched tools', async () => {
+	it('exposes exactly the eleven Unwatched tools', async () => {
 		const { server, client } = await startServer();
 
 		const { tools } = await client.listTools();
@@ -47,6 +47,8 @@ describe('registerAllTools', () => {
 			'translate_transcript',
 			'summarize_video',
 			'search_articles',
+			'get_video_comments',
+			'get_comment_insights',
 			'get_credit_balance',
 		]);
 		await client.close();
@@ -152,6 +154,25 @@ describe('registerAllTools', () => {
 			description: expect.stringContaining('non-refundable credits'),
 		});
 
+		const commentsTool = byName.get('get_video_comments')!;
+		expect(commentsTool.description).toContain('1 credit per started 1 000');
+		expect(commentsTool.description).toContain('Credits are reserved for the requested amount');
+		expect(commentsTool.description).toContain('final charge is by delivered top-level comments');
+		expect(commentsTool.description).toContain('nothing is charged when no comments are returned');
+		const commentsSchema = commentsTool.inputSchema as JsonSchemaShape;
+		expect(Object.keys(commentsSchema.properties ?? {})).toEqual(['video', 'sort', 'limit', 'replies', 'since', 'min_likes', 'contains']);
+		expect(commentsSchema.required).toEqual(['video']);
+
+		const insightsTool = byName.get('get_comment_insights')!;
+		expect(insightsTool.description).toContain('returned for free');
+		expect(insightsTool.description).toContain('up to 5 credits in standard mode');
+		expect(insightsTool.description).toContain('up to 50 credits in extended mode');
+		expect(insightsTool.description).toContain('when extended is requested and only a standard one is stored, or when it failed (cooldown permitting)');
+		const insightsSchema = insightsTool.inputSchema as JsonSchemaShape;
+		expect(Object.keys(insightsSchema.properties ?? {})).toEqual(['video', 'lang', 'mode', 'start_if_missing']);
+		expect(insightsSchema.properties?.mode?.description).toContain('Defaults to "standard"');
+		expect(insightsSchema.required).toEqual(['video']);
+
 		const balanceSchema = byName.get('get_credit_balance')!.inputSchema as JsonSchemaShape;
 		expect(balanceSchema.properties).toEqual({});
 		await client.close();
@@ -162,10 +183,10 @@ describe('registerAllTools', () => {
 		const { server, client } = await startServer();
 		try {
 			const { tools } = await client.listTools();
-			expect(tools).toHaveLength(9);
+			expect(tools).toHaveLength(11);
 
 			for (const tool of tools) {
-				const spendsCredits = ['get_video_subtitles', 'get_video_frame', 'summarize_video', 'translate_transcript', 'transcribe_video'].includes(tool.name);
+				const spendsCredits = ['get_video_subtitles', 'get_video_frame', 'summarize_video', 'translate_transcript', 'transcribe_video', 'get_video_comments', 'get_comment_insights'].includes(tool.name);
 				expect(tool.title).toMatch(/\S/);
 				expect(tool.annotations).toEqual({
 					title: tool.title,

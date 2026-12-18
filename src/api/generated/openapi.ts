@@ -135,7 +135,7 @@ export interface paths {
         put?: never;
         /**
          * Create an AI transcription job
-         * @description Use POST /subtitles first. Use this operation for videos without subtitles or when you need visual descriptions. It runs even when subtitle tracks exist and can take minutes. Fresh transcription costs 20 credits per hour of video (ai-subtitles). The duration cap is 90 minutes for users and 120 minutes for admins. The transcript is shared across requests for the same video, so cache hits are free and reuse the stored language. A cached transcript can also be reused by POST /summaries with aiTranscript: true.
+         * @description Use POST /subtitles first. Use this operation for videos without subtitles or when you need visual descriptions. It runs even when subtitle tracks exist and can take minutes. Fresh transcription costs 20 credits per hour of video (ai-subtitles). The duration cap is 240 minutes. The transcript is shared across requests for the same video, so cache hits are free and reuse the stored language. A cached transcript can also be reused by POST /summaries with aiTranscript: true.
          */
         post: operations["createTranscriptionJob"];
         delete?: never;
@@ -224,6 +224,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/videos/{videoId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch video comments
+         * @description Fetches YouTube comments live from the YouTube Data API (with a yt-dlp fallback). Costs 1 credit per started 1 000 of `limit` (minimum 1 credit); a failed fetch is refunded. Counts against the same daily YouTube Data API budget guard as the site export; when the budget is exhausted the endpoint answers 503 SERVICE_BUSY. Returns at most 1000 top-level comments; replies can be omitted (default), limited to the first 5 per thread. authorChannelId is never exposed. Comment text is fetched live and API-layer comment data is not stored by us beyond 28 days.
+         */
+        get: operations["getVideoComments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/videos/{videoId}/comment-insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get comment insights
+         * @description Returns the stored comment analysis for the video in lang (default "en"). Free. When no analysis exists yet, answers 404 ANALYSIS_NOT_FOUND — POST to the same path to start one. API-layer comment data (top comments and examples) is kept at most 28 days.
+         */
+        get: operations["getCommentInsights"];
+        put?: never;
+        /**
+         * Start comment analysis
+         * @description Starts a comment analysis for the caller's account. Costs 1 credit per started 100 analysed comments; standard ≤ 500 comments (≤ 5 credits), extended ≤ 5 000 (≤ 50 credits). The charge settles on the real analysed sample; cooldown, disabled comments, too few comments and failures cost nothing. A video needs at least 20 comments. Answers 202 with the running analysis and pollAfterSeconds; poll GET /videos/{videoId}/comment-insights. A per-video cooldown answers 429 COOLDOWN with nextRefreshAt and Retry-After seconds.
+         */
+        post: operations["startCommentInsights"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/openapi.json": {
         parameters: {
             query?: never;
@@ -252,14 +296,19 @@ export interface components {
          * @description Stable machine-readable code; see the error catalog.
          * @enum {string}
          */
-        ErrorCode: "INVALID_REQUEST" | "UNAUTHORIZED" | "INVALID_API_KEY" | "FORBIDDEN" | "INSUFFICIENT_CREDITS" | "NOT_FOUND" | "TRANSCRIPT_NOT_FOUND" | "NO_SUBTITLES" | "VIDEO_TOO_LONG_FOR_AI_TRANSCRIPTION" | "VIDEO_UNAVAILABLE" | "TRANSCRIPT_EMPTY" | "UNPROCESSABLE" | "MEMBERS_ONLY" | "RATE_LIMITED" | "SERVICE_BUSY" | "EXTRACTION_FAILED" | "GENERATION_FAILED" | "INTERNAL_ERROR" | "JOB_NOT_FOUND" | "JOB_INTERRUPTED" | "TOO_MANY_JOBS";
+        ErrorCode: "INVALID_REQUEST" | "UNAUTHORIZED" | "INVALID_API_KEY" | "FORBIDDEN" | "INSUFFICIENT_CREDITS" | "NOT_FOUND" | "TRANSCRIPT_NOT_FOUND" | "NO_SUBTITLES" | "VIDEO_TOO_LONG_FOR_AI_TRANSCRIPTION" | "VIDEO_UNAVAILABLE" | "TRANSCRIPT_EMPTY" | "UNPROCESSABLE" | "MEMBERS_ONLY" | "RATE_LIMITED" | "SERVICE_BUSY" | "EXTRACTION_FAILED" | "GENERATION_FAILED" | "INTERNAL_ERROR" | "JOB_NOT_FOUND" | "JOB_INTERRUPTED" | "TOO_MANY_JOBS" | "COMMENTS_DISABLED" | "ANALYSIS_NOT_FOUND" | "INSUFFICIENT_COMMENTS" | "COOLDOWN";
         ErrorResponse: {
             error: {
                 code: components["schemas"]["ErrorCode"];
                 /** @description Human-readable; safe to relay to an end user. */
                 message: string;
-                /** @description Present on RATE_LIMITED (when known) and SERVICE_BUSY: wait at least this many seconds. */
+                /** @description Present on RATE_LIMITED (when known), COOLDOWN and SERVICE_BUSY: wait at least this many seconds. */
                 retryAfterSeconds?: number;
+                /**
+                 * Format: date-time
+                 * @description Present on COOLDOWN: when the comment analysis may be requested again.
+                 */
+                nextRefreshAt?: string;
                 /** @description AI transcription availability and price for a NO_SUBTITLES response from POST /summaries when there are no tracks. */
                 details?: {
                     /** @description Whether AI transcription is available for this video and account. */
@@ -578,6 +627,254 @@ export interface components {
             nextDailyResetAt: string;
             progress: components["schemas"]["TierProgress"];
         };
+        Comment: {
+            id: string;
+            text: string;
+            author: string;
+            likeCount: number;
+            replyCount: number;
+            /**
+             * Format: date-time
+             * @description ISO 8601 publish time; null when unknown.
+             */
+            publishedAt: string | null;
+            /** @description Pinned state when known; null when the source cannot tell. */
+            isPinned: boolean | null;
+            /** @description True when the comment was written by the video channel. */
+            authorIsUploader: boolean;
+            /** @description Top-level comment id for replies; null for top-level comments. */
+            parentId: string | null;
+        };
+        CommentsResponse: {
+            videoId: string;
+            /**
+             * @description Which fetch path produced the comments.
+             * @enum {string}
+             */
+            source: "data-api" | "yt-dlp";
+            /** @description True when fetching stopped early (budget or a failed later page). */
+            partial: boolean;
+            /**
+             * Format: date-time
+             * @description ISO 8601 timestamp, UTC.
+             */
+            fetchedAt: string;
+            count: number;
+            comments: components["schemas"]["Comment"][];
+        };
+        CommentAnalysis: {
+            videoId: string;
+            videoTitle: string;
+            /** @description Video duration in seconds; null when unknown. */
+            videoDuration: number | null;
+            /** @enum {string} */
+            status: "running" | "ready" | "failed" | "unavailable" | "insufficient";
+            /** @enum {string} */
+            mode: "standard" | "extended";
+            sampleSize: number;
+            sourceCommentCount: number | null;
+            /**
+             * Format: date-time
+             * @description ISO 8601 timestamp, UTC.
+             */
+            firstAnalyzedAt: string | null;
+            /**
+             * Format: date-time
+             * @description ISO 8601 timestamp, UTC.
+             */
+            refreshedAt: string | null;
+            /**
+             * Format: date-time
+             * @description ISO 8601 timestamp, UTC.
+             */
+            nextRefreshAt: string | null;
+            canRefresh: boolean;
+            stats: {
+                /** @enum {number} */
+                version: 2;
+                sampleSize: number;
+                classified: number;
+                failed: number;
+                lowEffort: number;
+                duplicates: number;
+                tone: {
+                    positive?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                    negative?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                    neutral?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                    mixed?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                };
+                intent: {
+                    praise?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                    question?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                    criticism?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                    experience?: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                };
+                languages: {
+                    [key: string]: {
+                        count: number;
+                        share: number;
+                        likes: number;
+                        likeShare: number;
+                    };
+                };
+            } | null;
+            moments: {
+                bucketSec: number;
+                buckets: {
+                    start: number;
+                    comments: number;
+                    likes: number;
+                }[];
+                top: {
+                    start: number;
+                    end: number;
+                    comments: number;
+                    likes: number;
+                    label: string | null;
+                    examples: {
+                        id: string;
+                        text: string;
+                        likeCount: number;
+                        author: string;
+                    }[];
+                }[];
+            } | null;
+            topComments: {
+                overall: {
+                    id: string;
+                    text: string;
+                    author: string;
+                    likeCount: number;
+                    replyCount: number;
+                    /**
+                     * Format: date-time
+                     * @description ISO 8601 timestamp, UTC.
+                     */
+                    publishedAt: string | null;
+                    isPinned: boolean | null;
+                    authorIsUploader: boolean;
+                    /** @enum {string|null} */
+                    tone: "positive" | "negative" | "neutral" | "mixed" | null;
+                    flags: ("praise" | "question" | "criticism" | "experience")[];
+                }[];
+                byFlag: {
+                    [key: string]: {
+                        id: string;
+                        text: string;
+                        author: string;
+                        likeCount: number;
+                        replyCount: number;
+                        /**
+                         * Format: date-time
+                         * @description ISO 8601 timestamp, UTC.
+                         */
+                        publishedAt: string | null;
+                        isPinned: boolean | null;
+                        authorIsUploader: boolean;
+                        /** @enum {string|null} */
+                        tone: "positive" | "negative" | "neutral" | "mixed" | null;
+                        flags: ("praise" | "question" | "criticism" | "experience")[];
+                    }[];
+                };
+            } | null;
+            apiDataExpired: boolean;
+            insights: {
+                /** @enum {number} */
+                version: 1;
+                summary: string;
+                themes: {
+                    title: string;
+                    description: string;
+                    share: number;
+                    /** @enum {string} */
+                    tone: "positive" | "negative" | "neutral" | "mixed";
+                    exampleCommentIds: string[];
+                }[];
+                questions: {
+                    question: string;
+                    askedBy: number;
+                    exampleCommentIds: string[];
+                }[];
+                criticisms: {
+                    point: string;
+                    isCorrection: boolean;
+                    exampleCommentIds: string[];
+                }[];
+                moments: {
+                    start: number;
+                    label: string;
+                }[];
+            } | null;
+            insightsPending: boolean;
+            insightsUnavailable: boolean;
+            progress: {
+                stage: string;
+                done: number;
+                total: number;
+            } | null;
+            error: string | null;
+        };
+        CommentInsightsRequest: {
+            /**
+             * @description Insights language, e.g. "en". Defaults to "en".
+             * @default en
+             */
+            lang: string;
+            /**
+             * @description Analysis depth: "standard" samples up to 500 comments, "extended" up to 5 000. Defaults to "standard".
+             * @default standard
+             * @enum {string}
+             */
+            mode: "standard" | "extended";
+        };
+        CommentInsightsResponse: {
+            analysis: components["schemas"]["CommentAnalysis"];
+        };
+        CommentInsightsStartedResponse: {
+            analysis: components["schemas"]["CommentAnalysis"];
+            /** @description Suggested delay before polling GET /videos/{videoId}/comment-insights again. */
+            pollAfterSeconds: number;
+        };
         SummaryJob: {
             /** @description Job id; pass it to GET /jobs/{id}. */
             id: string;
@@ -786,6 +1083,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "videoId": "dQw4w9WgXcQ",
+                     *       "lang": "en",
+                     *       "detectedLang": "en",
+                     *       "video": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *         "durationSeconds": 213,
+                     *         "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                     *         "publishedAt": null
+                     *       },
+                     *       "segments": [
+                     *         {
+                     *           "start": 0,
+                     *           "end": 3.4,
+                     *           "text": "[Upbeat synth-pop music]"
+                     *         },
+                     *         {
+                     *           "start": 18.6,
+                     *           "end": 22.2,
+                     *           "text": "We're no strangers to love"
+                     *         }
+                     *       ],
+                     *       "tracks": [
+                     *         {
+                     *           "lang": "en",
+                     *           "langName": "English",
+                     *           "isAutoGenerated": false,
+                     *           "isTranslated": false,
+                     *           "quality": "high"
+                     *         },
+                     *         {
+                     *           "lang": "en-orig",
+                     *           "langName": "English (auto-generated)",
+                     *           "isAutoGenerated": true,
+                     *           "isTranslated": false,
+                     *           "quality": "medium-high"
+                     *         }
+                     *       ],
+                     *       "cached": false,
+                     *       "usage": {
+                     *         "creditsCharged": 1,
+                     *         "creditsRemaining": 499
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["SubtitlesResult"];
                 };
             };
@@ -795,6 +1139,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -804,6 +1156,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -813,6 +1173,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -822,6 +1190,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "NO_SUBTITLES",
+                     *         "message": "The video has no usable subtitle track, or the requested language is not among them. For summaries without any tracks, check details.aiTranscriptAvailable and details.estimatedCredits before opting in with aiTranscript: true. For an unavailable source language, list tracks (GET /videos/{videoId}/tracks) and pick an available language."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -831,6 +1207,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -840,6 +1225,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -849,6 +1242,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "EXTRACTION_FAILED",
+                     *         "message": "Fetching data from YouTube (subtitles, metadata, frames) failed. Retry later; if it keeps failing, the video may be unavailable from every region we can reach."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -858,6 +1259,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "SERVICE_BUSY",
+                     *         "message": "Extraction capacity is saturated. Retry the same request after retryAfterSeconds; repeated billable operations are idempotent within a UTC day and will not double-charge.",
+                     *         "retryAfterSeconds": 10
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -881,6 +1291,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "video": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *         "durationSeconds": 213,
+                     *         "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                     *         "publishedAt": null
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["VideoResponse"];
                 };
             };
@@ -890,6 +1311,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -899,6 +1328,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -908,6 +1345,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -917,6 +1363,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -940,6 +1394,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "videoId": "dQw4w9WgXcQ",
+                     *       "tracks": [
+                     *         {
+                     *           "lang": "en",
+                     *           "langName": "English",
+                     *           "isAutoGenerated": false,
+                     *           "isTranslated": false,
+                     *           "quality": "high"
+                     *         },
+                     *         {
+                     *           "lang": "en-orig",
+                     *           "langName": "English (auto-generated)",
+                     *           "isAutoGenerated": true,
+                     *           "isTranslated": false,
+                     *           "quality": "medium-high"
+                     *         }
+                     *       ]
+                     *     }
+                     */
                     "application/json": components["schemas"]["TracksResponse"];
                 };
             };
@@ -949,6 +1424,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -958,6 +1441,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -967,6 +1458,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNPROCESSABLE",
+                     *         "message": "The video exists but cannot be processed: private, region-blocked, empty transcript, and similar. The request was fine — nothing to fix; try a different video."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -976,6 +1475,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -985,6 +1493,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -994,6 +1510,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "EXTRACTION_FAILED",
+                     *         "message": "Fetching data from YouTube (subtitles, metadata, frames) failed. Retry later; if it keeps failing, the video may be unavailable from every region we can reach."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1003,6 +1527,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "SERVICE_BUSY",
+                     *         "message": "Extraction capacity is saturated. Retry the same request after retryAfterSeconds; repeated billable operations are idempotent within a UTC day and will not double-charge.",
+                     *         "retryAfterSeconds": 10
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1027,6 +1560,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "videoId": "dQw4w9WgXcQ",
+                     *       "video": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *         "durationSeconds": 213,
+                     *         "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                     *         "publishedAt": null
+                     *       },
+                     *       "frames": [
+                     *         {
+                     *           "seconds": 20,
+                     *           "width": 720,
+                     *           "imageUrl": "https://api.unwatched.click/uploads/frames/dQw4w9WgXcQ/720w-20s.webp",
+                     *           "mimeType": "image/webp",
+                     *           "cached": false
+                     *         },
+                     *         {
+                     *           "seconds": 45,
+                     *           "width": 720,
+                     *           "imageUrl": "https://api.unwatched.click/uploads/frames/dQw4w9WgXcQ/720w-45s.webp",
+                     *           "mimeType": "image/webp",
+                     *           "cached": true
+                     *         }
+                     *       ],
+                     *       "usage": {
+                     *         "creditsCharged": 1,
+                     *         "creditsRemaining": 499
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["FramesResult"];
                 };
             };
@@ -1036,6 +1601,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1045,6 +1618,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1054,6 +1635,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1063,6 +1652,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1072,6 +1670,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1081,6 +1687,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "EXTRACTION_FAILED",
+                     *         "message": "Fetching data from YouTube (subtitles, metadata, frames) failed. Retry later; if it keeps failing, the video may be unavailable from every region we can reach."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1090,6 +1704,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "SERVICE_BUSY",
+                     *         "message": "Extraction capacity is saturated. Retry the same request after retryAfterSeconds; repeated billable operations are idempotent within a UTC day and will not double-charge.",
+                     *         "retryAfterSeconds": 10
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1120,6 +1743,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "videoId": "dQw4w9WgXcQ",
+                     *       "video": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *         "durationSeconds": 213,
+                     *         "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                     *         "publishedAt": null
+                     *       },
+                     *       "frames": [
+                     *         {
+                     *           "seconds": 20,
+                     *           "width": 720,
+                     *           "imageUrl": "https://api.unwatched.click/uploads/frames/dQw4w9WgXcQ/720w-20s.webp",
+                     *           "mimeType": "image/webp",
+                     *           "cached": false
+                     *         }
+                     *       ],
+                     *       "frame": {
+                     *         "seconds": 20,
+                     *         "width": 720,
+                     *         "imageUrl": "https://api.unwatched.click/uploads/frames/dQw4w9WgXcQ/720w-20s.webp",
+                     *         "mimeType": "image/webp",
+                     *         "cached": false
+                     *       },
+                     *       "usage": {
+                     *         "creditsCharged": 1,
+                     *         "creditsRemaining": 499
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["SingleFrameResult"];
                 };
             };
@@ -1129,6 +1784,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1138,6 +1801,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1147,6 +1818,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1156,6 +1835,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1165,6 +1853,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1174,6 +1870,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "EXTRACTION_FAILED",
+                     *         "message": "Fetching data from YouTube (subtitles, metadata, frames) failed. Retry later; if it keeps failing, the video may be unavailable from every region we can reach."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1183,6 +1887,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "SERVICE_BUSY",
+                     *         "message": "Extraction capacity is saturated. Retry the same request after retryAfterSeconds; repeated billable operations are idempotent within a UTC day and will not double-charge.",
+                     *         "retryAfterSeconds": 10
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1207,6 +1920,40 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "status": "succeeded",
+                     *       "progress": null,
+                     *       "creditsCharged": 0,
+                     *       "startedAt": null,
+                     *       "id": "cmwp2fw5c000108l6q4v2z3fj",
+                     *       "kind": "translation",
+                     *       "createdAt": "2026-11-20T14:20:00.000Z",
+                     *       "completedAt": "2026-11-20T14:20:00.000Z",
+                     *       "result": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "sourceLang": "en",
+                     *         "targetLang": "uk",
+                     *         "segments": [
+                     *           {
+                     *             "start": 0,
+                     *             "end": 3.4,
+                     *             "text": "[Жвава синті-поп музика]"
+                     *           },
+                     *           {
+                     *             "start": 18.6,
+                     *             "end": 22.2,
+                     *             "text": "Кохання нам знайоме"
+                     *           }
+                     *         ],
+                     *         "cached": true,
+                     *         "usage": {
+                     *           "creditsCharged": 0,
+                     *           "creditsRemaining": null
+                     *         }
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ApiJob"];
                 };
             };
@@ -1220,6 +1967,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "status": "queued",
+                     *       "progress": {
+                     *         "stage": "queued",
+                     *         "percent": 0
+                     *       },
+                     *       "creditsCharged": 0,
+                     *       "startedAt": null,
+                     *       "completedAt": null,
+                     *       "id": "cmwp2fw5c000208l6b5ek2sk7",
+                     *       "kind": "translation",
+                     *       "createdAt": "2026-11-20T14:20:00.000Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["ApiJob"];
                 };
             };
@@ -1229,6 +1991,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1238,6 +2008,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1247,6 +2025,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1256,6 +2042,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "TRANSCRIPT_NOT_FOUND",
+                     *         "message": "No stored transcript for this video in the source language. Fetch subtitles first (POST /subtitles), then retry the translation."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1265,6 +2059,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1274,6 +2077,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1298,6 +2109,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "status": "succeeded",
+                     *       "progress": null,
+                     *       "creditsCharged": 0,
+                     *       "startedAt": null,
+                     *       "id": "cmwp2igqo000308l6ts9uwk3p",
+                     *       "kind": "transcription",
+                     *       "createdAt": "2026-11-20T14:22:00.000Z",
+                     *       "completedAt": "2026-11-20T14:22:00.000Z",
+                     *       "result": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "video": {
+                     *           "videoId": "dQw4w9WgXcQ",
+                     *           "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *           "durationSeconds": 213,
+                     *           "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                     *           "publishedAt": null
+                     *         },
+                     *         "lang": "en",
+                     *         "method": "hybrid",
+                     *         "segments": [
+                     *           {
+                     *             "start": 8,
+                     *             "end": 12.5,
+                     *             "text": "Rick Astley dances in front of a brick archway.",
+                     *             "kind": "visual"
+                     *           },
+                     *           {
+                     *             "start": 18.6,
+                     *             "end": 22.2,
+                     *             "text": "We're no strangers to love"
+                     *           }
+                     *         ],
+                     *         "cached": true,
+                     *         "usage": {
+                     *           "creditsCharged": 0,
+                     *           "creditsRemaining": null
+                     *         }
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["TranscriptionJob"];
                 };
             };
@@ -1311,6 +2164,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "status": "queued",
+                     *       "progress": {
+                     *         "stage": "queued",
+                     *         "percent": 0
+                     *       },
+                     *       "creditsCharged": 0,
+                     *       "startedAt": null,
+                     *       "completedAt": null,
+                     *       "id": "cmwp2igqo000408l6h13sgb6t",
+                     *       "kind": "transcription",
+                     *       "createdAt": "2026-11-20T14:22:00.000Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["TranscriptionJob"];
                 };
             };
@@ -1320,6 +2188,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1329,6 +2205,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1338,6 +2222,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1347,6 +2239,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "VIDEO_TOO_LONG_FOR_AI_TRANSCRIPTION",
+                     *         "message": "The video exceeds the AI transcription limit of 90 minutes for users or 120 minutes for admins."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1356,6 +2256,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1365,6 +2274,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1374,6 +2291,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "EXTRACTION_FAILED",
+                     *         "message": "Fetching data from YouTube (subtitles, metadata, frames) failed. Retry later; if it keeps failing, the video may be unavailable from every region we can reach."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1398,6 +2323,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "status": "succeeded",
+                     *       "progress": null,
+                     *       "creditsCharged": 0,
+                     *       "startedAt": null,
+                     *       "id": "cmwp2l1c0000508l6q0r22kwj",
+                     *       "kind": "summary",
+                     *       "createdAt": "2026-11-20T14:24:00.000Z",
+                     *       "completedAt": "2026-11-20T14:24:00.000Z",
+                     *       "result": {
+                     *         "article": {
+                     *           "title": "Rick Astley’s Never Gonna Give You Up Music Video",
+                     *           "intro": "Rick Astley performs his 1987 dance-pop single in a video built around a promise of commitment.",
+                     *           "sections": [
+                     *             {
+                     *               "heading": "The performance",
+                     *               "content": "The video cuts between Astley singing at a microphone, outdoor scenes, and dancers."
+                     *             },
+                     *             {
+                     *               "heading": "The refrain",
+                     *               "content": "The chorus repeats a series of promises over a steady dance beat."
+                     *             }
+                     *           ],
+                     *           "keyPoints": [
+                     *             "The chorus centers on loyalty.",
+                     *             "Performance shots alternate with dance sequences."
+                     *           ],
+                     *           "conclusion": "The video pairs a simple message of devotion with energetic choreography.",
+                     *           "lang": "en",
+                     *           "videoId": "dQw4w9WgXcQ",
+                     *           "summaryMode": "standard",
+                     *           "contentKind": "music_or_performance"
+                     *         },
+                     *         "video": {
+                     *           "videoId": "dQw4w9WgXcQ",
+                     *           "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *           "durationSeconds": 213,
+                     *           "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                     *           "publishedAt": null
+                     *         },
+                     *         "transcriptSource": "subtitles",
+                     *         "cached": true,
+                     *         "usage": {
+                     *           "creditsCharged": 0,
+                     *           "creditsRemaining": null
+                     *         }
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ApiJob"];
                 };
             };
@@ -1411,6 +2386,21 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "status": "queued",
+                     *       "progress": {
+                     *         "stage": "queued",
+                     *         "percent": 0
+                     *       },
+                     *       "creditsCharged": 0,
+                     *       "startedAt": null,
+                     *       "completedAt": null,
+                     *       "id": "cmwp2l1c0000608l6kr8ad1fv",
+                     *       "kind": "summary",
+                     *       "createdAt": "2026-11-20T14:24:00.000Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["ApiJob"];
                 };
             };
@@ -1420,6 +2410,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1429,6 +2427,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1438,6 +2444,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1447,6 +2461,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "NO_SUBTITLES",
+                     *         "message": "The video has no usable subtitle track, or the requested language is not among them. For summaries without any tracks, check details.aiTranscriptAvailable and details.estimatedCredits before opting in with aiTranscript: true. For an unavailable source language, list tracks (GET /videos/{videoId}/tracks) and pick an available language."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1456,6 +2478,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1465,6 +2496,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1474,6 +2513,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "EXTRACTION_FAILED",
+                     *         "message": "Fetching data from YouTube (subtitles, metadata, frames) failed. Retry later; if it keeps failing, the video may be unavailable from every region we can reach."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1483,6 +2530,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "SERVICE_BUSY",
+                     *         "message": "Extraction capacity is saturated. Retry the same request after retryAfterSeconds; repeated billable operations are idempotent within a UTC day and will not double-charge.",
+                     *         "retryAfterSeconds": 10
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1508,6 +2564,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "status": "succeeded",
+                     *       "progress": {
+                     *         "stage": "saving",
+                     *         "percent": 90
+                     *       },
+                     *       "creditsCharged": 1,
+                     *       "startedAt": "2026-11-20T14:24:01.000Z",
+                     *       "completedAt": "2026-11-20T14:24:14.000Z",
+                     *       "id": "cmwp2l1c0000608l6kr8ad1fv",
+                     *       "kind": "summary",
+                     *       "createdAt": "2026-11-20T14:24:00.000Z",
+                     *       "result": {
+                     *         "article": {
+                     *           "title": "Rick Astley’s Never Gonna Give You Up Music Video",
+                     *           "intro": "Rick Astley performs his 1987 dance-pop single in a video built around a promise of commitment.",
+                     *           "sections": [
+                     *             {
+                     *               "heading": "The performance",
+                     *               "content": "The video cuts between Astley singing at a microphone, outdoor scenes, and dancers."
+                     *             },
+                     *             {
+                     *               "heading": "The refrain",
+                     *               "content": "The chorus repeats a series of promises over a steady dance beat."
+                     *             }
+                     *           ],
+                     *           "keyPoints": [
+                     *             "The chorus centers on loyalty.",
+                     *             "Performance shots alternate with dance sequences."
+                     *           ],
+                     *           "conclusion": "The video pairs a simple message of devotion with energetic choreography.",
+                     *           "lang": "en",
+                     *           "videoId": "dQw4w9WgXcQ",
+                     *           "summaryMode": "standard",
+                     *           "contentKind": "music_or_performance"
+                     *         },
+                     *         "video": {
+                     *           "videoId": "dQw4w9WgXcQ",
+                     *           "title": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *           "durationSeconds": 213,
+                     *           "thumbnailUrl": "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                     *           "publishedAt": null
+                     *         },
+                     *         "transcriptSource": "subtitles",
+                     *         "cached": false,
+                     *         "usage": {
+                     *           "creditsCharged": 1,
+                     *           "creditsRemaining": 499
+                     *         }
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ApiJob"];
                 };
             };
@@ -1517,6 +2626,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1526,6 +2643,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "JOB_NOT_FOUND",
+                     *         "message": "No job exists with this id, or it belongs to another account. Use the id returned by the create call."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1535,6 +2660,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1544,6 +2678,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1575,6 +2717,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "articles": [
+                     *         {
+                     *           "videoId": "dQw4w9WgXcQ",
+                     *           "videoUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                     *           "videoTitle": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *           "categories": [
+                     *             {
+                     *               "slug": "music",
+                     *               "label": "Music"
+                     *             }
+                     *           ],
+                     *           "videoDuration": 213,
+                     *           "videoPublishedAt": null,
+                     *           "id": 1842,
+                     *           "articleLang": "uk",
+                     *           "title": "Музичний кліп Ріка Естлі Never Gonna Give You Up",
+                     *           "intro": "У кліпі Рік Естлі виконує танцювальний хіт 1987 року про вірність.",
+                     *           "createdAt": "2026-11-21T09:15:00.000Z"
+                     *         },
+                     *         {
+                     *           "videoId": "dQw4w9WgXcQ",
+                     *           "videoUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                     *           "videoTitle": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *           "categories": [
+                     *             {
+                     *               "slug": "music",
+                     *               "label": "Music"
+                     *             }
+                     *           ],
+                     *           "videoDuration": 213,
+                     *           "videoPublishedAt": null,
+                     *           "id": 1839,
+                     *           "articleLang": "en",
+                     *           "title": "Rick Astley’s Never Gonna Give You Up Music Video",
+                     *           "intro": "Rick Astley performs his 1987 dance-pop single in a video built around a promise of commitment.",
+                     *           "createdAt": "2026-11-20T14:24:14.000Z"
+                     *         }
+                     *       ],
+                     *       "total": 2,
+                     *       "page": 1,
+                     *       "limit": 20
+                     *     }
+                     */
                     "application/json": components["schemas"]["ArticlesResponse"];
                 };
             };
@@ -1584,6 +2771,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1593,6 +2788,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1602,6 +2805,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1611,6 +2823,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1631,6 +2851,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "accessTier": "PREMIUM",
+                     *       "isUnlimited": false,
+                     *       "unitsPerCredit": 10,
+                     *       "dailyUnits": 190,
+                     *       "purchasedUnits": 4800,
+                     *       "totalUnits": 4990,
+                     *       "lifetimePurchasedUnits": 5000,
+                     *       "nextDailyResetAt": "2026-12-01T00:00:00.000Z",
+                     *       "progress": {
+                     *         "earnedTier": "PREMIUM",
+                     *         "nextTier": "MAX",
+                     *         "currentThresholdUnits": 5000,
+                     *         "nextThresholdUnits": 10000,
+                     *         "unitsToNextTier": 5000,
+                     *         "percent": 50
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["CreditSnapshot"];
                 };
             };
@@ -1640,6 +2880,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1649,6 +2897,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "NOT_FOUND",
+                     *         "message": "No such endpoint, or the referenced record does not exist. Check the path and ids against the API docs."
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1658,6 +2914,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1667,6 +2932,659 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getVideoComments: {
+        parameters: {
+            query?: {
+                /** @description Sort order. Defaults to "top". */
+                sort?: "top" | "newest";
+                /** @description Max top-level comments to return, 1-1000. Defaults to 100. */
+                limit?: number;
+                /** @description Reply handling: "none" (default) or "top5" (include up to 5 replies per thread). */
+                replies?: "none" | "top5";
+                /** @description Only comments published on or after this date (YYYY-MM-DD, UTC). */
+                since?: string;
+                /** @description Only comments with at least this many likes. */
+                minLikes?: number | null;
+                /** @description Filter comments containing this text (max 100 characters). */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 11-character YouTube video id. */
+                videoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching comments and fetch metadata. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "videoId": "dQw4w9WgXcQ",
+                     *       "source": "data-api",
+                     *       "partial": false,
+                     *       "fetchedAt": "2026-12-17T12:00:00.000Z",
+                     *       "count": 2,
+                     *       "comments": [
+                     *         {
+                     *           "id": "UgxCommentTop1",
+                     *           "text": "Never gonna give you up!",
+                     *           "author": "Alice",
+                     *           "likeCount": 42,
+                     *           "replyCount": 1,
+                     *           "publishedAt": "2026-12-01T10:00:00.000Z",
+                     *           "isPinned": false,
+                     *           "authorIsUploader": false,
+                     *           "parentId": null
+                     *         },
+                     *         {
+                     *           "id": "UgxCommentReply1",
+                     *           "text": "Classic.",
+                     *           "author": "Bob",
+                     *           "likeCount": 3,
+                     *           "replyCount": 0,
+                     *           "publishedAt": "2026-12-01T11:00:00.000Z",
+                     *           "isPinned": null,
+                     *           "authorIsUploader": false,
+                     *           "parentId": "UgxCommentTop1"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CommentsResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INVALID_REQUEST — see the root-level x-error-codes extension for what each means. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Codes at this status: UNAUTHORIZED, INVALID_API_KEY — see the root-level x-error-codes extension for what each means. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INSUFFICIENT_CREDITS — see the root-level x-error-codes extension for what each means. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: NOT_FOUND — see the root-level x-error-codes extension for what each means. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "NOT_FOUND",
+                     *         "message": "No such endpoint, or the referenced record does not exist. Check the path and ids against the API docs."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: COMMENTS_DISABLED — see the root-level x-error-codes extension for what each means. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "COMMENTS_DISABLED",
+                     *         "message": "Comments are turned off for this video, so its comments cannot be fetched or analyzed. Pick a different video."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: RATE_LIMITED — see the root-level x-error-codes extension for what each means. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INTERNAL_ERROR — see the root-level x-error-codes extension for what each means. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: EXTRACTION_FAILED — see the root-level x-error-codes extension for what each means. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "EXTRACTION_FAILED",
+                     *         "message": "Fetching data from YouTube (subtitles, metadata, frames) failed. Retry later; if it keeps failing, the video may be unavailable from every region we can reach."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: SERVICE_BUSY — see the root-level x-error-codes extension for what each means. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "SERVICE_BUSY",
+                     *         "message": "Extraction capacity is saturated. Retry the same request after retryAfterSeconds; repeated billable operations are idempotent within a UTC day and will not double-charge.",
+                     *         "retryAfterSeconds": 10
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCommentInsights: {
+        parameters: {
+            query?: {
+                /** @description Insights language, e.g. "en". Defaults to "en". */
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                /** @description 11-character YouTube video id. */
+                videoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment analysis wrapped as { analysis }. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "analysis": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "videoTitle": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *         "videoDuration": 213,
+                     *         "status": "ready",
+                     *         "mode": "standard",
+                     *         "sampleSize": 412,
+                     *         "sourceCommentCount": 5230,
+                     *         "firstAnalyzedAt": "2026-12-10T08:00:00.000Z",
+                     *         "refreshedAt": "2026-12-17T08:00:00.000Z",
+                     *         "nextRefreshAt": "2026-12-24T08:00:00.000Z",
+                     *         "canRefresh": false,
+                     *         "stats": null,
+                     *         "moments": {
+                     *           "bucketSec": 30,
+                     *           "buckets": [
+                     *             {
+                     *               "start": 0,
+                     *               "comments": 18,
+                     *               "likes": 64
+                     *             },
+                     *             {
+                     *               "start": 30,
+                     *               "comments": 27,
+                     *               "likes": 120
+                     *             }
+                     *           ],
+                     *           "top": [
+                     *             {
+                     *               "start": 30,
+                     *               "end": 60,
+                     *               "comments": 27,
+                     *               "likes": 120,
+                     *               "label": "Praise for the chorus",
+                     *               "examples": [
+                     *                 {
+                     *                   "id": "UgxCommentTop1",
+                     *                   "text": "The chorus still slaps.",
+                     *                   "likeCount": 42,
+                     *                   "author": "Alice"
+                     *                 }
+                     *               ]
+                     *             }
+                     *           ]
+                     *         },
+                     *         "topComments": {
+                     *           "overall": [
+                     *             {
+                     *               "id": "UgxCommentTop1",
+                     *               "text": "The chorus still slaps.",
+                     *               "author": "Alice",
+                     *               "likeCount": 42,
+                     *               "replyCount": 1,
+                     *               "publishedAt": "2026-12-01T10:00:00.000Z",
+                     *               "isPinned": false,
+                     *               "authorIsUploader": false,
+                     *               "tone": "positive",
+                     *               "flags": [
+                     *                 "praise"
+                     *               ]
+                     *             }
+                     *           ],
+                     *           "byFlag": {
+                     *             "praise": [
+                     *               {
+                     *                 "id": "UgxCommentTop1",
+                     *                 "text": "The chorus still slaps.",
+                     *                 "author": "Alice",
+                     *                 "likeCount": 42,
+                     *                 "replyCount": 1,
+                     *                 "publishedAt": "2026-12-01T10:00:00.000Z",
+                     *                 "isPinned": false,
+                     *                 "authorIsUploader": false,
+                     *                 "tone": "positive",
+                     *                 "flags": [
+                     *                   "praise"
+                     *                 ]
+                     *               }
+                     *             ]
+                     *           }
+                     *         },
+                     *         "apiDataExpired": false,
+                     *         "insights": {
+                     *           "version": 1,
+                     *           "summary": "Viewers overwhelmingly enjoy the song and its nostalgic music video.",
+                     *           "themes": [
+                     *             {
+                     *               "title": "Nostalgia",
+                     *               "description": "Many viewers recall the song from childhood.",
+                     *               "share": 0.42,
+                     *               "tone": "positive",
+                     *               "exampleCommentIds": [
+                     *                 "UgxCommentTop1"
+                     *               ]
+                     *             }
+                     *           ],
+                     *           "questions": [
+                     *             {
+                     *               "question": "When was the video released?",
+                     *               "askedBy": 4,
+                     *               "exampleCommentIds": [
+                     *                 "UgxCommentTop1"
+                     *               ]
+                     *             }
+                     *           ],
+                     *           "criticisms": [],
+                     *           "moments": [
+                     *             {
+                     *               "start": 30,
+                     *               "label": "Praise for the chorus"
+                     *             }
+                     *           ]
+                     *         },
+                     *         "insightsPending": false,
+                     *         "insightsUnavailable": false,
+                     *         "progress": null,
+                     *         "error": null
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CommentInsightsResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INVALID_REQUEST — see the root-level x-error-codes extension for what each means. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Codes at this status: UNAUTHORIZED, INVALID_API_KEY — see the root-level x-error-codes extension for what each means. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: ANALYSIS_NOT_FOUND — see the root-level x-error-codes extension for what each means. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "ANALYSIS_NOT_FOUND",
+                     *         "message": "No comment analysis exists for this video in the requested language yet. POST /videos/{videoId}/comment-insights to start one."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: RATE_LIMITED — see the root-level x-error-codes extension for what each means. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INTERNAL_ERROR — see the root-level x-error-codes extension for what each means. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startCommentInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 11-character YouTube video id. */
+                videoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "lang": "en",
+                 *       "mode": "standard"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CommentInsightsRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted — the analysis is queued or running; poll after pollAfterSeconds. */
+            202: {
+                headers: {
+                    /** @description Seconds to wait before polling GET /videos/{videoId}/comment-insights (5). */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "analysis": {
+                     *         "videoId": "dQw4w9WgXcQ",
+                     *         "videoTitle": "Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)",
+                     *         "videoDuration": 213,
+                     *         "status": "running",
+                     *         "mode": "standard",
+                     *         "sampleSize": 412,
+                     *         "sourceCommentCount": 5230,
+                     *         "firstAnalyzedAt": "2026-12-10T08:00:00.000Z",
+                     *         "refreshedAt": null,
+                     *         "nextRefreshAt": null,
+                     *         "canRefresh": false,
+                     *         "stats": null,
+                     *         "moments": null,
+                     *         "topComments": null,
+                     *         "apiDataExpired": false,
+                     *         "insights": null,
+                     *         "insightsPending": true,
+                     *         "insightsUnavailable": false,
+                     *         "progress": {
+                     *           "stage": "collecting",
+                     *           "done": 0,
+                     *           "total": 2
+                     *         },
+                     *         "error": null
+                     *       },
+                     *       "pollAfterSeconds": 5
+                     *     }
+                     */
+                    "application/json": components["schemas"]["CommentInsightsStartedResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INVALID_REQUEST — see the root-level x-error-codes extension for what each means. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INVALID_REQUEST",
+                     *         "message": "The request body or query is invalid: bad types, missing required fields, an unknown video id format. Fix the input and retry; the message names the offending field."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Codes at this status: UNAUTHORIZED, INVALID_API_KEY — see the root-level x-error-codes extension for what each means. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "UNAUTHORIZED",
+                     *         "message": "The credential is missing or the OAuth access token is invalid or expired. Send an unw_sk_ API key or unw_at_ OAuth access token in the Authorization: Bearer header. API keys can also use x-api-key. Refresh an expired access token or reauthorize the user."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INSUFFICIENT_CREDITS — see the root-level x-error-codes extension for what each means. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INSUFFICIENT_CREDITS",
+                     *         "message": "Your credit balance is too low for this operation. Top up credits on the site, or pick a cheaper operation (e.g. subtitles instead of a summary)."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Codes at this status: COMMENTS_DISABLED, INSUFFICIENT_COMMENTS — see the root-level x-error-codes extension for what each means. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "COMMENTS_DISABLED",
+                     *         "message": "Comments are turned off for this video, so its comments cannot be fetched or analyzed. Pick a different video."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Codes at this status: RATE_LIMITED, COOLDOWN — see the root-level x-error-codes extension for what each means. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "RATE_LIMITED",
+                     *         "message": "Too many requests for this key in the current window. Slow down and retry after the window resets; use retryAfterSeconds when present.",
+                     *         "retryAfterSeconds": 30
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: INTERNAL_ERROR — see the root-level x-error-codes extension for what each means. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "INTERNAL_ERROR",
+                     *         "message": "Unexpected server error. Retry once after a short delay; if it repeats, report it — the details are in our server logs, not in the response."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Error envelope. Code at this status: SERVICE_BUSY — see the root-level x-error-codes extension for what each means. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "SERVICE_BUSY",
+                     *         "message": "Extraction capacity is saturated. Retry the same request after retryAfterSeconds; repeated billable operations are idempotent within a UTC day and will not double-charge.",
+                     *         "retryAfterSeconds": 10
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
@@ -1687,6 +3605,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    /**
+                     * @example {
+                     *       "openapi": "3.1.0",
+                     *       "info": {
+                     *         "title": "Unwatched API",
+                     *         "version": "1.0.0"
+                     *       },
+                     *       "paths": {
+                     *         "/credits": {
+                     *           "get": {
+                     *             "operationId": "getCredits",
+                     *             "responses": {
+                     *               "200": {
+                     *                 "description": "The credit snapshot."
+                     *               }
+                     *             }
+                     *           }
+                     *         }
+                     *       }
+                     *     }
+                     */
                     "application/json": unknown;
                 };
             };

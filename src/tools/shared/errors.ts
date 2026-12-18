@@ -32,6 +32,14 @@ const API_ERROR_GUIDANCE: Partial<Record<ErrorCode, ErrorGuidance>> = {
 		`${err.message} Use get_video_subtitles if subtitles are available, or choose a shorter video for AI transcription.`,
 	TRANSCRIPT_EMPTY: 'The transcript for this video is empty, so there is no text to process.',
 	GENERATION_FAILED: 'Generation failed while processing this video. Retry later.',
+	ANALYSIS_NOT_FOUND: 'No comment analysis exists for this video in the requested language yet. Set start_if_missing: true to start one.',
+	COOLDOWN: (err) => {
+		const until = err.nextRefreshAt ? ` until ${err.nextRefreshAt}` : '';
+		const retry = typeof err.retryAfterSeconds === 'number' ? ` Retry after ${err.retryAfterSeconds} seconds.` : '';
+		return `Comment analysis for this video is on cooldown${until}.${retry}`;
+	},
+	INSUFFICIENT_COMMENTS: 'This video has fewer than 20 comments, so there is not enough to analyze.',
+	COMMENTS_DISABLED: 'Comments are turned off for this video, so they cannot be fetched or analyzed.',
 	// The backend message says what was wrong with the input.
 	INVALID_REQUEST: (err) => err.message,
 };

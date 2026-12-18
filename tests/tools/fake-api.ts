@@ -18,6 +18,9 @@ export function createFakeApi(): Mocked<UnwatchedApi> {
 		submitSummary: vi.fn<UnwatchedApi['submitSummary']>(),
 		getJob: vi.fn<UnwatchedApi['getJob']>(),
 		searchArticles: vi.fn<UnwatchedApi['searchArticles']>(),
+		getVideoComments: vi.fn<UnwatchedApi['getVideoComments']>(),
+		getCommentInsights: vi.fn<UnwatchedApi['getCommentInsights']>(),
+		startCommentInsights: vi.fn<UnwatchedApi['startCommentInsights']>(),
 		getCredits: vi.fn<UnwatchedApi['getCredits']>(),
 	};
 }

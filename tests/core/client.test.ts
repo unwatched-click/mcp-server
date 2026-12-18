@@ -197,6 +197,50 @@ describe('ApiClient request shape', () => {
 		expect(searchParams.get('limit')).toBe('10');
 	});
 
+	it('GETs video comments with only defined query params', async () => {
+		await client.getVideoComments('dQw4w9WgXcQ', {});
+		let [bareUrl] = lastCall();
+		expect(String(bareUrl)).toBe(`${BASE}/api/v1/videos/dQw4w9WgXcQ/comments`);
+
+		await client.getVideoComments('dQw4w9WgXcQ', {
+			sort: 'newest',
+			limit: 50,
+			replies: 'top5',
+			since: '2026-12-01',
+			minLikes: 10,
+			q: 'never gonna',
+		});
+		const [url, init] = lastCall();
+		const parsed = new URL(String(url));
+		expect(parsed.pathname).toBe('/api/v1/videos/dQw4w9WgXcQ/comments');
+		expect(Object.fromEntries(parsed.searchParams)).toEqual({
+			sort: 'newest',
+			limit: '50',
+			replies: 'top5',
+			since: '2026-12-01',
+			minLikes: '10',
+			q: 'never gonna',
+		});
+		expect(init?.method).toBe('GET');
+	});
+
+	it('GETs and starts comment insights', async () => {
+		await client.getCommentInsights('dQw4w9WgXcQ', 'en');
+		let [url, init] = lastCall();
+		expect(String(url)).toBe(`${BASE}/api/v1/videos/dQw4w9WgXcQ/comment-insights?lang=en`);
+		expect(init?.method).toBe('GET');
+
+		await client.getCommentInsights('dQw4w9WgXcQ');
+		[url] = lastCall();
+		expect(String(url)).toBe(`${BASE}/api/v1/videos/dQw4w9WgXcQ/comment-insights`);
+
+		await client.startCommentInsights('dQw4w9WgXcQ', { lang: 'uk' });
+		[url, init] = lastCall();
+		expect(String(url)).toBe(`${BASE}/api/v1/videos/dQw4w9WgXcQ/comment-insights`);
+		expect(init?.method).toBe('POST');
+		expect(JSON.parse(String(init?.body))).toEqual({ lang: 'uk' });
+	});
+
 	it('GETs credits', async () => {
 		await client.getCredits();
 		const [url, init] = lastCall();
@@ -264,6 +308,25 @@ describe('ApiClient error mapping', () => {
 		const error = await failure(() => client.submitSummary({ videoId: 'dQw4w9WgXcQ', lang: 'en' }));
 
 		expect(error).toMatchObject({ code: 'NO_SUBTITLES', status: 422, details });
+	});
+
+	it('preserves nextRefreshAt on a COOLDOWN error', async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse({
+			error: {
+				code: 'COOLDOWN',
+				message: 'Cooldown active.',
+				retryAfterSeconds: 3600,
+				nextRefreshAt: '2026-12-24T08:00:00.000Z',
+			},
+		}, 429, { 'retry-after': '3600' }));
+		const error = await failure(() => new ApiClient(KEY, { fetch: fetchMock })
+			.startCommentInsights('dQw4w9WgXcQ', { lang: 'en' }));
+		expect(error).toMatchObject({
+			code: 'COOLDOWN',
+			status: 429,
+			retryAfterSeconds: 3600,
+			nextRefreshAt: '2026-12-24T08:00:00.000Z',
+		});
 	});
 
 	it('falls back to HTTP_<status> for non-envelope error bodies', async () => {

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `get_comment_insights` now waits up to 45 s for a pending written summary in the requested language and notes when that summary is still generating or unavailable.
+- `get_comment_insights` starts a fresh paid analysis when the stored one has a different mode or failed (noting when cooldown blocks it), and `get_video_comments` now reserves credits for the requested amount and charges only for delivered top-level comments.
+
+### Added
+
+- `get_video_comments` fetches YouTube comments live from YouTube with sorting, date, likes, text filters and optional top replies. Paid: 1 credit per started 1 000 of `limit` (1 credit per call for limit up to 1 000); every call is charged, even identical repeats.
+- `get_comment_insights` returns an aggregate comment analysis (tone, intent and language shares, moments, themes, questions, criticisms and top comments), starting and polling an analysis when none exists yet. `mode` selects standard (up to 500 comments) or extended (up to 5 000). Existing analyses are free; starting or refreshing costs 1 credit per started 100 analysed comments (minimum 1), up to 5 credits standard and 50 credits extended.
+
 ## [0.3.4] - 2026-12-17
 
 ### Changed

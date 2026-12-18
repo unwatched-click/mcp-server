@@ -10,6 +10,8 @@ import { registerTranslateTranscriptTool } from './translate-transcript/index.js
 import { registerSummarizeVideoTool } from './summarize-video/index.js';
 import { registerSearchArticlesTool } from './search-articles/index.js';
 import { registerGetCreditBalanceTool } from './get-credit-balance/index.js';
+import { registerGetVideoCommentsTool } from './get-video-comments/index.js';
+import { registerGetCommentInsightsTool } from './get-comment-insights/index.js';
 
 /** Registers every Unwatched tool on `server`. */
 export function registerAllTools(
@@ -26,5 +28,7 @@ export function registerAllTools(
 	registerTranslateTranscriptTool(server, api, pollShutdownSignal, toolMeta);
 	registerSummarizeVideoTool(server, api, pollShutdownSignal, toolMeta);
 	registerSearchArticlesTool(server, api, toolMeta);
+	registerGetVideoCommentsTool(server, api, toolMeta);
+	registerGetCommentInsightsTool(server, api, toolMeta);
 	registerGetCreditBalanceTool(server, api, toolMeta);
 }

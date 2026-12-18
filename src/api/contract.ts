@@ -1,6 +1,11 @@
 import type {
 	ApiJob,
 	ArticleSearchResult,
+	CommentInsightsRequest,
+	CommentInsightsResult,
+	CommentInsightsStarted,
+	CommentsQuery,
+	CommentsResult,
 	CreditSnapshot,
 	FramesResult,
 	SubtitlesResult,
@@ -62,6 +67,15 @@ export interface UnwatchedApi {
 		page?: number;
 		limit?: number;
 	}, opts?: ApiRequestOptions): Promise<ArticleSearchResult>;
+
+	/** GET /api/v1/videos/:videoId/comments */
+	getVideoComments(videoId: string, input: CommentsQuery, opts?: ApiRequestOptions): Promise<CommentsResult>;
+
+	/** GET /api/v1/videos/:videoId/comment-insights */
+	getCommentInsights(videoId: string, lang?: string, opts?: ApiRequestOptions): Promise<CommentInsightsResult>;
+
+	/** POST /api/v1/videos/:videoId/comment-insights */
+	startCommentInsights(videoId: string, input: CommentInsightsRequest, opts?: ApiRequestOptions): Promise<CommentInsightsStarted>;
 
 	/** GET /api/v1/credits */
 	getCredits(opts?: ApiRequestOptions): Promise<CreditSnapshot>;

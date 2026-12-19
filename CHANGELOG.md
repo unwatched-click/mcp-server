@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
 ### Fixed
 
 - `get_comment_insights` now waits up to 45 s for a pending written summary in the requested language and notes when that summary is still generating or unavailable.

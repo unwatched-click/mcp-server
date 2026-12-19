@@ -105,11 +105,26 @@ const readyAnalysis: CommentAnalysis = {
 				askedBy: 4,
 				exampleCommentIds: ['UgxCommentTop1'],
 			},
+			{
+				question: 'Which camera was used?',
+				askedBy: 1,
+				likes: 310,
+				replies: 12,
+				exampleCommentIds: ['UgxCommentTop1'],
+			},
 		],
 		criticisms: [
 			{
 				point: 'The audio mix is quiet.',
 				isCorrection: false,
+				exampleCommentIds: [],
+			},
+			{
+				point: 'The date in the intro is wrong.',
+				isCorrection: true,
+				raisedBy: 3,
+				likes: 45,
+				replies: 2,
 				exampleCommentIds: [],
 			},
 		],
@@ -165,7 +180,9 @@ describe('get_comment_insights handler', () => {
 		expect(text).toContain('Questions:');
 		expect(text).toContain('- When was the video released? (asked by 4 comments)');
 		expect(text).toContain('Criticisms:');
-		expect(text).toContain('- The audio mix is quiet.');
+		expect(text).toContain('- Which camera was used? (asked by 1 comment, 310 likes, 12 replies)');
+		expect(text).toContain('- The audio mix is quiet.\n');
+		expect(text).toContain('- The date in the intro is wrong. (correction) (raised by 3 comments, 45 likes, 2 replies)');
 		expect(text).toContain('[42] Alice: The chorus still slaps.');
 		expect(text).not.toContain('Extra comment 6');
 		expect(text).toContain(`Dashboard: https://articles.unwatched.click/en/comments/${VIDEO_ID}`);

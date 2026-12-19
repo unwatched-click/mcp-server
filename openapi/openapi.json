@@ -1939,6 +1939,12 @@
                     "askedBy": {
                       "type": "integer"
                     },
+                    "likes": {
+                      "type": "integer"
+                    },
+                    "replies": {
+                      "type": "integer"
+                    },
                     "exampleCommentIds": {
                       "type": "array",
                       "items": {
@@ -1963,6 +1969,15 @@
                     },
                     "isCorrection": {
                       "type": "boolean"
+                    },
+                    "raisedBy": {
+                      "type": "integer"
+                    },
+                    "likes": {
+                      "type": "integer"
+                    },
+                    "replies": {
+                      "type": "integer"
                     },
                     "exampleCommentIds": {
                       "type": "array",
@@ -2038,7 +2053,15 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "enum": [
+              "comments_disabled",
+              "video_unavailable",
+              "too_few_comments",
+              "temporary_failure",
+              null
+            ],
+            "description": "Stable public failure code; null when there is no recorded failure."
           }
         },
         "required": [

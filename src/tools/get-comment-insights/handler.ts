@@ -194,13 +194,15 @@ function formatAnalysis(analysis: CommentAnalysis, lang: string, videoId: string
 		if (questions.length > 0) {
 			lines.push('', 'Questions:');
 			for (const question of questions) {
-				lines.push(`- ${question.question} (asked by ${question.askedBy} comments)`);
+				const stats = engagement(question.likes, question.replies, question.askedBy, 'asked by');
+				lines.push(`- ${question.question}${stats}`);
 			}
 		}
 		if (criticisms.length > 0) {
 			lines.push('', 'Criticisms:');
 			for (const criticism of criticisms) {
-				lines.push(`- ${criticism.point}${criticism.isCorrection ? ' (correction)' : ''}`);
+				const stats = engagement(criticism.likes, criticism.replies, criticism.raisedBy, 'raised by');
+				lines.push(`- ${criticism.point}${criticism.isCorrection ? ' (correction)' : ''}${stats}`);
 			}
 		}
 	}
@@ -239,4 +241,13 @@ function createAbortError(reason?: unknown): Error {
 	const err = new Error(typeof reason === 'string' && reason ? reason : 'The operation was aborted');
 	err.name = 'AbortError';
 	return err;
+}
+
+/** " (asked by 4 comments, 120 likes, 8 replies)"; counts and engagement are absent on analyses stored before 2026-12-18. */
+function engagement(likes: number | undefined, replies: number | undefined, count: number | undefined, verb: string): string {
+	const parts: string[] = [];
+	if (typeof count === 'number' && count > 0) parts.push(`${verb} ${count} comment${count === 1 ? '' : 's'}`);
+	if (typeof likes === 'number') parts.push(`${likes} likes`);
+	if (typeof replies === 'number') parts.push(`${replies} replies`);
+	return parts.length > 0 ? ` (${parts.join(', ')})` : '';
 }

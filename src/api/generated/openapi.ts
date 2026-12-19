@@ -833,11 +833,16 @@ export interface components {
                 questions: {
                     question: string;
                     askedBy: number;
+                    likes?: number;
+                    replies?: number;
                     exampleCommentIds: string[];
                 }[];
                 criticisms: {
                     point: string;
                     isCorrection: boolean;
+                    raisedBy?: number;
+                    likes?: number;
+                    replies?: number;
                     exampleCommentIds: string[];
                 }[];
                 moments: {
@@ -852,7 +857,11 @@ export interface components {
                 done: number;
                 total: number;
             } | null;
-            error: string | null;
+            /**
+             * @description Stable public failure code; null when there is no recorded failure.
+             * @enum {string|null}
+             */
+            error: "comments_disabled" | "video_unavailable" | "too_few_comments" | "temporary_failure" | null;
         };
         CommentInsightsRequest: {
             /**

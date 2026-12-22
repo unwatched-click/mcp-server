@@ -16,6 +16,8 @@ export function registerTranslateTranscriptTool(
 		title: 'Translate a transcript',
 		description:
 			'Translate a stored transcript into another language, keeping timestamps. '
+			+ 'The result is the transcript itself, line by line. A summary in another language does not need this translation: '
+			+ 'summaries are written in any language directly from the original transcript. '
 			+ 'Works on transcripts already fetched as subtitles for sourceLang; '
 			+ 'a transcript that was never fetched returns an error. '
 			+ `Costs ${CREDIT_PRICES.translatePerHour} credits per hour of video with a 1-credit minimum. `

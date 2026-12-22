@@ -16,7 +16,8 @@ export function registerSummarizeVideoTool(
 		title: 'Summarize a YouTube video',
 		description:
 			'Generate a structured article from a YouTube video: title, intro, sections, key points '
-			+ `and conclusion, in the requested language. Costs ${CREDIT_PRICES.summaryPerHour} credits per hour of video `
+			+ 'and conclusion, in the requested language. Written directly from the original transcript, '
+			+ `so a translated transcript is not needed. Costs ${CREDIT_PRICES.summaryPerHour} credits per hour of video `
 			+ 'with a 1-credit minimum. Cached articles are free. Generation may take several minutes '
 			+ 'and reports progress.'
 			+ ` ${API_DOCS_NOTE}`,

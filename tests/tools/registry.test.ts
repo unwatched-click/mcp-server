@@ -141,12 +141,14 @@ describe('registerAllTools', () => {
 		const translateTool = byName.get('translate_transcript')!;
 		expect(translateTool.description).toContain('several minutes');
 		expect(translateTool.description).toContain('progress');
+		expect(translateTool.description).toContain('A summary in another language does not need this translation');
 		const translateSchema = translateTool.inputSchema as JsonSchemaShape;
 		expect(translateSchema.required).toEqual(['videoId', 'sourceLang', 'targetLang']);
 
 		const summarizeTool = byName.get('summarize_video')!;
 		expect(summarizeTool.description).toContain('several minutes');
 		expect(summarizeTool.description).toContain('progress');
+		expect(summarizeTool.description).toContain('a translated transcript is not needed');
 		const summarizeSchema = summarizeTool.inputSchema as JsonSchemaShape;
 		expect(summarizeSchema.required).toEqual(['lang']);
 		expect(summarizeSchema.properties?.aiTranscript).toMatchObject({

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
 ### Changed
 
 - The `translate_transcript` and `summarize_video` descriptions now say that a summary in another language is written directly from the original transcript, so agents do not pay for a transcript translation they do not need.
